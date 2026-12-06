@@ -133,3 +133,43 @@ sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
 helm version --short   # v3.12.0+gc9f554d
 helm --kube-context kind-vcp1 list -A   # works (no releases)
 ```
+
+## Step 5 — Argo CD GitOps (completed 2026-12-06, user-approved)
+Approvals: fix Helm via official binary, install Argo CD via Helm, create private GitHub repo `edrayel/platform-gitops-foundation` and push.
+
+Helm fix (prereq):
+- Removed confined snap alias; installed official Helm v3.12.0 binary at `/usr/local/bin/helm`.
+- Verified `helm --kube-context kind-vcp1 list -A` works.
+
+Argo CD install:
+```sh
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update argo
+kubectl --context kind-vcp1 create namespace argocd --dry-run=client -o yaml | kubectl --context kind-vcp1 apply -f -
+helm --kube-context kind-vcp1 upgrade --install argocd argo/argo-cd \
+  --namespace argocd --version 10.20.4 -f argocd/values.yaml --wait --timeout 300s
+kubectl --context kind-vcp1 -n argocd get pods
+```
+
+Verified:
+- Argo CD Helm release `argocd` deployed (chart `argo-cd-10.20.4`, app `v3.6.4`), namespace `argocd`.
+- Pods: `application-controller` Running, `repo-server` Running, `server` Running, `redis` Running, `redis-secret-init` Completed. (applicationSet/notifications/dex disabled for local resource limits.)
+
+GitOps wiring:
+- Initialized local git repo (`main`), set repo-local identity (`Edward Rajah <edrayel@edwardrajah.com>`).
+- Created private GitHub repo `edrayel/platform-gitops-foundation` and pushed (initial scaffold commit + Argo CD wiring commit).
+- `argocd/application-agent-platform.yaml` points to `https://github.com/edrayel/platform-gitops-foundation.git`, path `helm/agent-platform`, automated prune+selfHeal.
+- Private-repo access: created Argo CD repository Secret `repo-platform-gitops-foundation` (label `argocd.argoproj.io/secret-type=repository`) using `gh auth token` at install time. **Token not stored in git; secret exists only in-cluster.** For production/prettier setup, replace with a scoped deploy key or GitHub App.
+
+Application verification:
+```sh
+kubectl --context kind-vcp1 apply -f argocd/application-agent-platform.yaml
+kubectl --context kind-vcp1 -n argocd annotate application agent-platform argocd.argoproj.io/refresh=hard --overwrite
+kubectl --context kind-vcp1 -n argocd get applications.argoproj.io agent-platform -o wide
+```
+- Result: `Synced | Healthy | d4a7c18b5f35e568f33e7274e87e8170ce0ad972` (revision matches pushed commit).
+- Managed workload remained healthy: `agent-platform` pod 1/1 Running in `vcp1-platform`, service `10.96.78.169:80`.
+
+Notes:
+- Argo CD adds ~5 pods; monitor memory on this resource-constrained machine.
+- Repo is private (neutral name, reusable for similar roles) — not vCluster-specific.
