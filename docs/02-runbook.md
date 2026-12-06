@@ -173,3 +173,21 @@ kubectl --context kind-vcp1 -n argocd get applications.argoproj.io agent-platfor
 Notes:
 - Argo CD adds ~5 pods; monitor memory on this resource-constrained machine.
 - Repo is private (neutral name, reusable for similar roles) — not vCluster-specific.
+
+## Step 6 — GitHub Actions CI (local-safe) (completed 2026-12-06, user-approved)
+Scope chosen: local-safe CI only, no repo setting changes. Repo is public.
+
+Added: `.github/workflows/ci.yml` (push/PR to `main`, `permissions: contents: read`, cancel-in-progress).
+Jobs:
+- **Go (fmt/vet/test):** `setup-go` from `services/agent-platform/go.mod` (cache disabled; no go.sum), `gofmt -l` check, `go vet ./...`, `go test ./... -count=1`.
+- **Terraform (fmt/validate):** Terraform `1.17.2`, `fmt -check -recursive`, `init -backend=false -input=false`, `validate` (no plan/apply, no cluster).
+- **Helm (lint/template):** Helm `v3.12.0`, `helm lint`, `helm template`.
+- **Docker build:** `docker build -t local/agent-platform:ci services/agent-platform` (no push).
+
+Local parity checks run before push:
+- `gofmt` (fixed one formatting issue in `internal/server/server.go`), `go vet ./...`, `go test ./... -count=1` — PASS.
+- `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate` — PASS.
+- `helm lint` + `helm template` — PASS (0 failed; 90 lines rendered).
+
+Remote run:
+- Pushed commit `18125cb`. GitHub Actions run `47675186164` failed to start (all jobs) with annotation: **"The job was not started because your account is locked due to a billing issue."** (not a workflow failure). Re-run after the account billing issue is resolved.
