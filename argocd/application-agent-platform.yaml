@@ -1,0 +1,27 @@
+# Argo CD Application for agent-platform (PoC 1).
+# NOTE: repoURL is a placeholder; Step 5 requires a git source decision.
+# For a local-only demo without a remote, we can use `argocd app create --directory-recurse`
+# or switch to a GitHub repo. See docs/00-plan.md Step 5.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: agent-platform
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: REPLACE_WITH_GIT_REPO_URL
+    targetRevision: main
+    path: helm/agent-platform
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vcp1-platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false

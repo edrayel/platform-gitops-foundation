@@ -1,0 +1,8 @@
+# PoC 1 local cluster (kind)
+# 1 control-plane + 1 worker to practice scheduling/taints/node-level debugging.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: vcp1
+nodes:
+  - role: control-plane
+  - role: worker
