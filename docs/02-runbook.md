@@ -191,3 +191,30 @@ Local parity checks run before push:
 
 Remote run:
 - Pushed commit `18125cb`. GitHub Actions run `47675186164` failed to start (all jobs) with annotation: **"The job was not started because your account is locked due to a billing issue."** (not a workflow failure). Re-run after the account billing issue is resolved.
+
+## Step 7 — vCluster customer-zero slice (completed 2026-12-06, user-approved)
+CLI: `vcluster version 0.38.0` (installed to `/usr/local/bin/vcluster`).
+
+Commands run:
+```sh
+vcluster --context kind-vcp1 create demo -n vcluster-demo --connect=false
+kubectl --context kind-vcp1 -n vcluster-demo get pods -o wide
+vcluster --context kind-vcp1 connect demo -n vcluster-demo -- kubectl get ns
+helm template agent-platform helm/agent-platform -n default --set serviceAccount.create=true --set serviceAccount.name=agent-platform \
+  | vcluster --context kind-vcp1 connect demo -n vcluster-demo -- kubectl apply -n default -f -
+vcluster --context kind-vcp1 connect demo -n vcluster-demo -- kubectl -n default rollout status deploy/agent-platform --timeout=120s
+vcluster --context kind-vcp1 connect demo -n vcluster-demo -- kubectl -n default run curl-check --image=curlimages/curl:8.12.1 --restart=Never --rm -i --command -- sh -lc 'curl -sf http://agent-platform/healthz && echo && curl -sf http://agent-platform/version && echo'
+kubectl --context kind-vcp1 -n vcluster-demo get pods -o wide   # host view (synced names)
+vcluster --context kind-vcp1 list
+vcluster --context kind-vcp1 delete demo -n vcluster-demo --delete-namespace
+```
+
+Verified:
+- vcluster `demo` (ns `vcluster-demo`) Running on kind-vcp1; vcluster control plane pod `demo-0` 1/1 Running.
+- Virtual cluster API reachable; namespaces present (`default/kube-node-lease/kube-public/kube-system`).
+- `agent-platform` deployed inside vcluster default namespace: rollout succeeded, pod 1/1 Running, service ClusterIP; `/healthz` => `{"status":"ok"}`, `/version` returned JSON.
+- Host-cluster observability confirmed: synced pod name visible on host as `agent-platform-c546c85d4-z572n-x-default-x-demo` (node `vcp1-worker`).
+- Cleanup complete: vcluster deleted and namespace removed.
+
+Issue/fix recorded:
+- Initial in-vcluster deploy failed (`FailedCreate`: `serviceaccount "agent-platform" not found`) because chart default reuses Terraform-managed SA from host cluster. Fixed by setting `serviceAccount.create=true` for the vcluster deployment. Captured in `notes/vcluster-customer-zero.md`.
