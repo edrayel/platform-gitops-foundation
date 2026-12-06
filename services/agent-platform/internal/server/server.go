@@ -62,8 +62,8 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleRoot(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"service": s.info.Name,
-		"message": "agent-platform placeholder (vCluster prep PoC 1)",
+		"service":   s.info.Name,
+		"message":   "agent-platform placeholder (vCluster prep PoC 1)",
 		"endpoints": []string{"/healthz", "/readyz", "/version"},
 	})
 }
