@@ -77,3 +77,10 @@ argocd-status: ## Show Argo CD pods/apps
 
 argocd-password: ## Print initial Argo CD admin password
 	$(KUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+
+.PHONY: rbac-check backup-drill
+rbac-check: ## Run RBAC least-privilege can-i drill
+	bash scripts/rbac-check.sh
+
+backup-drill: ## Export namespace resources and validate restore with --dry-run=server
+	bash scripts/backup-drill.sh

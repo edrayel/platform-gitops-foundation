@@ -218,3 +218,47 @@ Verified:
 
 Issue/fix recorded:
 - Initial in-vcluster deploy failed (`FailedCreate`: `serviceaccount "agent-platform" not found`) because chart default reuses Terraform-managed SA from host cluster. Fixed by setting `serviceAccount.create=true` for the vcluster deployment. Captured in `notes/vcluster-customer-zero.md`.
+
+## Step 8 — Ops hardening drills (completed 2026-12-06, user-approved)
+Scope: RBAC least-privilege check, secret-handling pattern (example only), backup/restore dry-run drill, patch/upgrade checklist. No destructive restore, no real secrets committed.
+
+Files added:
+- `notes/security-access.md` (RBAC evidence + secret-handling pattern)
+- `notes/ops-hardening.md` (backup/restore + patch/upgrade checklist, etcd/Velero notes)
+- `k8s/security/secret.example.yaml` (placeholder only)
+- `scripts/rbac-check.sh`, `scripts/backup-drill.sh` (executable)
+- Makefile targets: `rbac-check`, `backup-drill`
+
+### RBAC drill
+Command:
+```sh
+make rbac-check
+```
+Result (as `system:serviceaccount:vcp1-platform:agent-platform`, ns `vcp1-platform`):
+```text
+list     configmaps           yes
+get      configmaps           yes
+watch    configmaps           yes
+get      secrets              no
+list     secrets              no
+create   pods                 no
+delete   pods                 no
+patch    deployments          no
+```
+Note: `kubectl auth can-i` returns exit code 1 for "no"; script handles this and only fails on unexpected output.
+
+### Backup/restore drill (non-destructive)
+Command:
+```sh
+make backup-drill
+```
+Result:
+```text
+exported: .tmp/backup/vcp1-platform/resources.yaml (11K)
+exported: .tmp/backup/vcp1-platform/namespace.yaml (430B)
+kubectl apply --dry-run=server -f namespace.yaml/resources.yaml => restore-dry-run=ok
+```
+Warnings: `last-applied-configuration` annotation missing on some resources (expected for resources created by Terraform/Helm, not `kubectl apply`); server-side dry-run still validated the manifests. Backup artifacts remain local in `.tmp/` (gitignored).
+
+### Patch/upgrade checklist
+See `notes/ops-hardening.md` (version inventory, one-component-at-a-time upgrade, CI gates, rollback via Git/Argo CD, post-patch smoke checks).
